@@ -80,3 +80,24 @@ test('assembleMessages: system 提示含记忆与摘要；群背景插在最后�
   const p = assembleMessages({ cfg, isGroup: false, session, rows, memory: '记忆内容', vision: false });
   assert.ok(String(p[0].content).includes('记忆内容'));
 });
+
+test('assembleMessages: 引用回复的 quote 渲染为可读文本', () => {
+  const store = openStore(':memory:');
+  const session = store.createSession('group:room1@chatroom');
+  store.addMessage({
+    sessionId: session.id,
+    threadId: 'group:room1@chatroom',
+    role: 'user',
+    content: JSON.stringify({
+      text: '明天我要去跑山',
+      senderName: '主人',
+      quote: { senderName: 'canon', embeddedText: '明天多云 6~11℃', type: 1 },
+    }),
+  });
+  const rows = store.getMessages(session.id, 0);
+  const msgs = assembleMessages({ cfg, isGroup: true, session, rows, memory: '', vision: false });
+  const last = msgs[msgs.length - 1];
+  const text = typeof last.content === 'string' ? last.content : JSON.stringify(last.content);
+  assert.ok(text.includes('引用 canon 的消息'));
+  assert.ok(text.includes('明天多云 6~11℃'));
+});

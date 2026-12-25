@@ -50,7 +50,12 @@ export function normalizeMessage(raw: Record<string, any>, cfg: Config): Normali
   const rawType = Number(raw?.type);
   if (rawType === 1) type = 'text';
   else if (rawType === 3) type = 'image';
-  else if (rawType === 49 && Number(raw?.appMessageType) === 6) type = 'file';
+  else if (rawType === 49) {
+    const appType = Number(raw?.appMessageType);
+    if (appType === 6) type = 'file';
+    // 57 = 引用回复：正文在 body，被引用的消息在 quote 里，按文本处理
+    else if (appType === 57) type = 'text';
+  }
 
   let text = typeof raw?.body === 'string' ? raw.body : '';
   const mentionsSelf = raw?.mentions?.self === true || (isGroup && startsWithBotMention(text, cfg.botName));

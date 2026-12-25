@@ -87,3 +87,23 @@ test('route: 不支持的类型', () => {
   const m = normalizeMessage({ id: 'm11', threadId: 'owner1', senderId: 'owner1', direction: 'incoming', type: 34, body: null }, cfg);
   assert.equal(route(m, cfg).action, 'unsupported');
 });
+
+test('normalize: 引用回复（type 49 / appMessageType 57）按文本处理', () => {
+  const m = normalizeMessage(
+    {
+      id: 'm12',
+      threadId: 'room1@chatroom',
+      senderId: 'u1',
+      direction: 'incoming',
+      type: 49,
+      appMessageType: 57,
+      body: '重庆铁山坪的，明天我要去跑山 @canon',
+      mentions: { self: true },
+      quote: { senderName: 'canon', embeddedText: '明天多云', type: 1 },
+    },
+    cfg,
+  );
+  assert.equal(m.type, 'text');
+  assert.deepEqual(route(m, cfg), { action: 'enqueue' });
+  assert.equal((m.quote as any)?.senderName, 'canon');
+});

@@ -47,6 +47,21 @@ function attachmentNote(a: Attachment): string {
   return `[附件 ${a.kind}] ${name}${a.path}${meta}`;
 }
 
+/** 把引用回复里的 quote 对象渲染成一行可读文字（被引用的正文 / 图片 / 兜底 JSON）。 */
+function formatQuote(q: unknown): string {
+  if (!q || typeof q !== 'object') return '';
+  const o = q as Record<string, unknown>;
+  const who = (typeof o.senderName === 'string' && o.senderName) || (typeof o.senderId === 'string' && o.senderId) || '对方';
+  const embedded = typeof o.embeddedText === 'string' ? o.embeddedText.trim() : '';
+  if (embedded) return `\n（引用 ${who} 的消息：「${embedded.slice(0, 500)}」）`;
+  if (o.embeddedImage === true) return `\n（引用 ${who} 的一张图片）`;
+  try {
+    return `\n（引用了一条消息：${JSON.stringify(q).slice(0, 300)}）`;
+  } catch {
+    return '';
+  }
+}
+
 /** 附件只允许来自本机 media/outbox 目录（数据库里的路径被篡改时不能读任意文件）。 */
 function allowedAttachmentPath(cfg: Config, p: string): string | null {
   try {
@@ -147,11 +162,7 @@ export function rowsToChatMessages(opts: {
         text = `[${who}] ${text}`;
       }
       if (u.quote) {
-        try {
-          text += `\n（引用了一条消息：${JSON.stringify(u.quote).slice(0, 300)}）`;
-        } catch {
-          /* ignore */
-        }
+        text += formatQuote(u.quote);
       }
       const parts: Array<Record<string, unknown>> = [];
       let plain = text;
