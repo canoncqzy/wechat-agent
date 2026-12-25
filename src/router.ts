@@ -1,0 +1,104 @@
+import type { Config } from './config.ts';
+
+export interface Attachment {
+  kind: 'image' | 'file';
+  path: string;
+  name?: string;
+  mime?: string;
+  size?: number;
+}
+
+export interface NormalizedMessage {
+  wxMessageId: string;
+  threadId: string;
+  isGroup: boolean;
+  direction: string;
+  senderId: string;
+  senderName?: string;
+  type: 'text' | 'image' | 'file' | 'other';
+  text: string;
+  mentionsSelf: boolean;
+  quote?: unknown;
+  attachments: Attachment[];
+  createdAt?: string;
+}
+
+export type RouteDecision =
+  | { action: 'ignore'; reason: string }
+  | { action: 'unsupported'; reason: string }
+  | { action: 'command'; command: 'new' | 'compact' | 'status'; arg: string }
+  | { action: 'enqueue' };
+
+const MENTION_PREFIX = /^\s*@[^\s\u2005]+(?:\s+|$)/u;
+
+/** 文本开头是否恰好是 @<botName>（后面必须是空白或结尾；@canon2 不算）。 */
+function startsWithBotMention(text: string, botName: string): boolean {
+  const t = text.trimStart();
+  const prefix = `@${botName}`;
+  if (!t.startsWith(prefix)) return false;
+  const rest = t.slice(prefix.length);
+  return rest.length === 0 || /^\s/.test(rest);
+}
+
+/** 把 wx `messages get` 返回的原始消息归一化成内部结构。 */
+export function normalizeMessage(raw: Record<string, any>, cfg: Config): NormalizedMessage {
+  const threadId = String(raw?.threadId ?? '');
+  const isGroup = threadId.endsWith('@chatroom');
+  const senderId = String(raw?.senderId ?? '');
+
+  let type: NormalizedMessage['type'] = 'other';
+  const rawType = Number(raw?.type);
+  if (rawType === 1) type = 'text';
+  else if (rawType === 3) type = 'image';
+  else if (rawType === 49 && Number(raw?.appMessageType) === 6) type = 'file';
+
+  let text = typeof raw?.body === 'string' ? raw.body : '';
+  const mentionsSelf = raw?.mentions?.self === true || (isGroup && startsWithBotMention(text, cfg.botName));
+  if (isGroup && mentionsSelf) {
+    // 正文可能以多个 @ 开头（@别人 @机器人 …），逐个去掉开头的 @ 提及
+    for (let i = 0; i < 5 && MENTION_PREFIX.test(text); i++) text = text.replace(MENTION_PREFIX, '').trimStart();
+  }
+
+  return {
+    wxMessageId: String(raw?.id ?? ''),
+    threadId,
+    isGroup,
+    direction: String(raw?.direction ?? ''),
+    senderId,
+    type,
+    text,
+    mentionsSelf,
+    quote: raw?.quote ?? undefined,
+    attachments: [],
+    createdAt: raw?.createdAt ? String(raw.createdAt) : undefined,
+  };
+}
+
+/** 路由：ignore / unsupported / command / enqueue。 */
+export function route(msg: NormalizedMessage, cfg: Config): RouteDecision {
+  if (msg.direction !== 'incoming') return { action: 'ignore', reason: 'outgoing' };
+  if (!msg.wxMessageId) return { action: 'ignore', reason: 'no-id' };
+  if (msg.senderId === cfg.ownWxid) return { action: 'ignore', reason: 'self' };
+
+  if (!msg.isGroup) {
+    if (msg.senderId !== cfg.ownerWxid) return { action: 'ignore', reason: 'not-owner' };
+  } else {
+    if (!cfg.allowedGroups.includes(msg.threadId)) return { action: 'ignore', reason: 'group-not-allowed' };
+    if (!msg.mentionsSelf) return { action: 'ignore', reason: 'not-mentioned' };
+  }
+
+  if (msg.type === 'other') return { action: 'unsupported', reason: 'unsupported-type' };
+
+  const t = msg.text.trim();
+  if (!t && msg.type === 'text') return { action: 'ignore', reason: 'empty' };
+  const m = t.match(/^\/(new|compact|status)(?:\s+([\s\S]*))?$/);
+  if (m) {
+    return {
+      action: 'command',
+      command: m[1] as 'new' | 'compact' | 'status',
+      arg: (m[2] ?? '').trim(),
+    };
+  }
+
+  return { action: 'enqueue' };
+}

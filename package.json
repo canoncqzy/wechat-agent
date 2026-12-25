@@ -1,0 +1,20 @@
+{
+  "name": "wechat-agent",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "轻量微信 AI Agent：基于 agent-wechat (wx) 事件流 + OpenAI 兼容模型",
+  "scripts": {
+    "start": "node src/main.ts",
+    "check": "node scripts/check.ts",
+    "test": "node --test tests/*.test.ts"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "dependencies": {
+    "@deepseek-ai/dsh-tools": "0.3.0-rc.2",
+    "@deepseek-ai/schemastery": "3.20.1",
+    "dsh-union-search": "0.41.84"
+  }
+}

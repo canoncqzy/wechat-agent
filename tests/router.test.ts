@@ -1,0 +1,89 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { normalizeMessage, route } from '../src/router.ts';
+import { loadConfig } from '../src/config.ts';
+
+const cfg = loadConfig(
+  {
+    OWNER_WXID: 'owner1',
+    OWN_WXID: 'self1',
+    ALLOWED_GROUPS: 'room1@chatroom',
+    BOT_NAME: 'canon',
+  },
+  '/tmp/wxagent-test',
+);
+
+test('normalize: 群消息去掉开头 @canon', () => {
+  const m = normalizeMessage(
+    { id: 'm1', threadId: 'room1@chatroom', senderId: 'u1', direction: 'incoming', type: 1, body: '@canon 你好', mentions: { self: true } },
+    cfg,
+  );
+  assert.equal(m.isGroup, true);
+  assert.equal(m.text, '你好');
+  assert.equal(m.type, 'text');
+  assert.equal(m.mentionsSelf, true);
+});
+
+test('normalize: 图片/文件/其它类型', () => {
+  const img = normalizeMessage({ id: 'm2', threadId: 'owner1', senderId: 'owner1', direction: 'incoming', type: 3 }, cfg);
+  assert.equal(img.type, 'image');
+  assert.equal(img.text, '');
+  const file = normalizeMessage(
+    { id: 'm3', threadId: 'owner1', senderId: 'owner1', direction: 'incoming', type: 49, appMessageType: 6 },
+    cfg,
+  );
+  assert.equal(file.type, 'file');
+  const other = normalizeMessage({ id: 'm4', threadId: 'owner1', senderId: 'owner1', direction: 'incoming', type: 34 }, cfg);
+  assert.equal(other.type, 'other');
+});
+
+test('route: 私聊只允许 owner', () => {
+  const owner = normalizeMessage({ id: 'm5', threadId: 'owner1', senderId: 'owner1', direction: 'incoming', type: 1, body: 'hi' }, cfg);
+  assert.deepEqual(route(owner, cfg), { action: 'enqueue' });
+  const stranger = normalizeMessage({ id: 'm6', threadId: 'stranger', senderId: 'stranger', direction: 'incoming', type: 1, body: 'hi' }, cfg);
+  assert.equal(route(stranger, cfg).action, 'ignore');
+  const outgoing = normalizeMessage({ id: 'm7', threadId: 'owner1', senderId: 'owner1', direction: 'outgoing', type: 1, body: 'hi' }, cfg);
+  assert.equal(route(outgoing, cfg).action, 'ignore');
+  const self = normalizeMessage({ id: 'm8', threadId: 'owner1', senderId: 'self1', direction: 'incoming', type: 1, body: 'hi' }, cfg);
+  assert.equal(route(self, cfg).action, 'ignore');
+});
+
+test('route: 群聊要白名单 + @', () => {
+  const plain = normalizeMessage({ id: 'g1', threadId: 'room1@chatroom', senderId: 'u1', direction: 'incoming', type: 1, body: '大家好' }, cfg);
+  assert.equal(route(plain, cfg).action, 'ignore');
+  const at = normalizeMessage(
+    { id: 'g2', threadId: 'room1@chatroom', senderId: 'u1', direction: 'incoming', type: 1, body: '@canon 你好', mentions: { self: true } },
+    cfg,
+  );
+  assert.deepEqual(route(at, cfg), { action: 'enqueue' });
+  const otherRoom = normalizeMessage(
+    { id: 'g3', threadId: 'room2@chatroom', senderId: 'u1', direction: 'incoming', type: 1, body: '@canon 你好', mentions: { self: true } },
+    cfg,
+  );
+  assert.equal(route(otherRoom, cfg).action, 'ignore');
+  const noSelfMention = normalizeMessage(
+    { id: 'g4', threadId: 'room1@chatroom', senderId: 'u1', direction: 'incoming', type: 1, body: '随便说说' },
+    cfg,
+  );
+  assert.equal(route(noSelfMention, cfg).action, 'ignore');
+});
+
+test('route: 命令解析', () => {
+  const m = normalizeMessage(
+    { id: 'm9', threadId: 'owner1', senderId: 'owner1', direction: 'incoming', type: 1, body: '/compact 重点关注搜索' },
+    cfg,
+  );
+  const d = route(m, cfg);
+  assert.equal(d.action, 'command');
+  if (d.action === 'command') {
+    assert.equal(d.command, 'compact');
+    assert.equal(d.arg, '重点关注搜索');
+  }
+  const n = normalizeMessage({ id: 'm10', threadId: 'owner1', senderId: 'owner1', direction: 'incoming', type: 1, body: '/new' }, cfg);
+  assert.deepEqual(route(n, cfg), { action: 'command', command: 'new', arg: '' });
+});
+
+test('route: 不支持的类型', () => {
+  const m = normalizeMessage({ id: 'm11', threadId: 'owner1', senderId: 'owner1', direction: 'incoming', type: 34, body: null }, cfg);
+  assert.equal(route(m, cfg).action, 'unsupported');
+});

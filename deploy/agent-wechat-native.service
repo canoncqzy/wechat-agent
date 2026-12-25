@@ -1,0 +1,24 @@
+[Unit]
+Description=Agent WeChat native daemon
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# %h = 当前用户家目录（systemd user unit 说明符）
+ExecStart=%h/.local/share/agent-wechat/bin/wx serve --data-dir %h/.local/share/agent-wechat --server-config %h/.config/agent-wechat/server/config.toml --listen 127.0.0.1:6174 --token-file %h/.local/share/agent-wechat/api-token
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=30
+KillSignal=SIGTERM
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+# 说明：官方 `wx daemon install` 生成的 unit 带 ProtectHome=read-only + ReadWritePaths，
+# 在 WSL 上即使 ReadWritePaths 包含 data 与 config 目录仍报 “Read-only file system (os error 30)” 起不来，
+# 逐项验证后确认是 ProtectHome=read-only 导致，故去掉该行（其余加固保留）。
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+
+[Install]
+WantedBy=default.target

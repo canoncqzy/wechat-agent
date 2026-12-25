@@ -1,0 +1,19 @@
+[Unit]
+Description=WeChat AI Agent (wechat-agent)
+After=network-online.target agent-wechat-native.service
+Wants=network-online.target agent-wechat-native.service
+
+[Service]
+Type=simple
+# 按实际克隆路径修改（这里假设仓库在 ~/wechat-agent）
+WorkingDirectory=%h/wechat-agent
+ExecStart=/usr/local/bin/node src/main.ts
+EnvironmentFile=%h/wechat-agent/.env
+Restart=always
+RestartSec=3
+KillSignal=SIGTERM
+TimeoutStopSec=15
+UMask=0077
+
+[Install]
+WantedBy=default.target
