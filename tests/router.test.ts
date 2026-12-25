@@ -143,3 +143,38 @@ test('route: 群聊里引用机器人的消息视为 @（不必再 @）', () => 
   assert.equal(other.mentionsSelf, false);
   assert.equal(route(other, cfg).action, 'ignore');
 });
+
+test('route: 群聊里只 @ 一下并引用别人消息（正文为空）也要回复', () => {
+  const m = normalizeMessage(
+    {
+      id: 'g7',
+      threadId: 'room1@chatroom',
+      senderId: 'u1',
+      direction: 'incoming',
+      type: 49,
+      appMessageType: 57,
+      body: '@canon ',
+      mentions: { self: true },
+      quote: { senderId: 'u2', senderName: 'Xu.', embeddedImage: true, embeddedText: null, type: 3, serverId: 'srv16' },
+    },
+    cfg,
+  );
+  assert.equal(m.text, '（@了你一下）');
+  assert.equal(m.mentionsSelf, true);
+  assert.deepEqual(route(m, cfg), { action: 'enqueue' });
+
+  // 只 @ 一下、既没有正文也没有引用：也给占位正文 → enqueue（模型可以结合群背景回应）
+  const bare = normalizeMessage(
+    { id: 'g8', threadId: 'room1@chatroom', senderId: 'u1', direction: 'incoming', type: 1, body: '@canon ', mentions: { self: true } },
+    cfg,
+  );
+  assert.equal(bare.text, '（@了你一下）');
+  assert.deepEqual(route(bare, cfg), { action: 'enqueue' });
+
+  // 私聊里的空文本（没有引用、也没 @）仍然是空文本 → ignore
+  const empty = normalizeMessage(
+    { id: 'e1', threadId: 'owner1', senderId: 'owner1', direction: 'incoming', type: 1, body: '   ' },
+    cfg,
+  );
+  assert.equal(route(empty, cfg).action, 'ignore');
+});

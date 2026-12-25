@@ -100,7 +100,8 @@ export function isVisionEnabled(cfg: Pick<Config, 'llmVision' | 'llmModel'>): bo
   const v = (cfg.llmVision || 'auto').toLowerCase();
   if (['1', 'true', 'yes', 'on'].includes(v)) return true;
   if (['0', 'false', 'no', 'off'].includes(v)) return false;
-  return /vision|(^|[^a-z])vl([^a-z]|$)|omni|gpt-4o|gpt-4\.1|gpt-5|claude|gemini|glm-4v|qvq|qwen.*vl|doubao.*vision/i.test(
+  // deepseek-v4-1-flash：DSH 的 provider 配置声明 input: text+image，实测 image_url 可用
+  return /vision|(^|[^a-z])vl([^a-z]|$)|omni|gpt-4o|gpt-4\.1|gpt-5|claude|gemini|glm-4v|qvq|qwen.*vl|doubao.*vision|deepseek-v4-1-flash/i.test(
     cfg.llmModel || '',
   );
 }

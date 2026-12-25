@@ -8,7 +8,7 @@ import { isReadonlyCommand } from '../src/tools/shell.ts';
 import { Store } from '../src/store.ts';
 import { ConfirmManager } from '../src/confirm.ts';
 import { normalizeMessage, route } from '../src/router.ts';
-import { loadConfig } from '../src/config.ts';
+import { loadConfig, isVisionEnabled } from '../src/config.ts';
 import { writeFileTool } from '../src/tools/files.ts';
 import { assembleMessages } from '../src/context.ts';
 
@@ -134,4 +134,10 @@ test('fix: 附件路径不在 media/outbox 目录内时不会读入上下文', (
   });
   assert.equal(JSON.stringify(msgs).includes('TOP-SECRET-CONTENT'), false);
   fs.rmSync(base, { recursive: true, force: true });
+});
+
+test('fix: LLM_VISION=auto 时 deepseek-v4-1-flash 判定为支持视觉', () => {
+  assert.equal(isVisionEnabled({ llmVision: 'auto', llmModel: 'deepseek-v4-1-flash-261214' }), true);
+  assert.equal(isVisionEnabled({ llmVision: 'auto', llmModel: 'deepseek-v3' }), false);
+  assert.equal(isVisionEnabled({ llmVision: 'false', llmModel: 'deepseek-v4-1-flash-261214' }), false);
 });

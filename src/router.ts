@@ -70,6 +70,8 @@ export function normalizeMessage(raw: Record<string, any>, cfg: Config): Normali
   if (isGroup && mentionsSelf) {
     // 正文可能以多个 @ 开头（@别人 @机器人 …），逐个去掉开头的 @ 提及
     for (let i = 0; i < 5 && MENTION_PREFIX.test(text); i++) text = text.replace(MENTION_PREFIX, '').trimStart();
+    // 只 @ 一下没说别的（常见：先写了一句没 @，再补一个 @）：给个占位正文，让模型结合群背景来回应
+    if (text.trim() === '') text = '（@了你一下）';
   }
 
   return {
@@ -103,7 +105,9 @@ export function route(msg: NormalizedMessage, cfg: Config): RouteDecision {
   if (msg.type === 'other') return { action: 'unsupported', reason: 'unsupported-type' };
 
   const t = msg.text.trim();
-  if (!t && msg.type === 'text') return { action: 'ignore', reason: 'empty' };
+  // 引用回复常常只打一个 @ 就发出（问题在被引用的消息里）：有 quote 时不算空文本
+  const hasQuote = msg.quote !== null && typeof msg.quote === 'object' && Object.keys(msg.quote as object).length > 0;
+  if (!t && msg.type === 'text' && !hasQuote) return { action: 'ignore', reason: 'empty' };
   const m = t.match(/^\/(new|compact|status)(?:\s+([\s\S]*))?$/);
   if (m) {
     return {

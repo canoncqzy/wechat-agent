@@ -50,6 +50,45 @@ export function createApp(deps: AppDeps): App {
 
   const loopDeps: LoopDeps = { cfg, store, wx, llm, confirm, log };
 
+  /** 引用回复里引用的是图片时，把被引用的图片也下载下来（按 quote.serverId 在最近消息里找原消息）。 */
+  async function hydrateQuotedImage(msg: NormalizedMessage): Promise<void> {
+    const q = msg.quote;
+    if (!q || typeof q !== 'object') return;
+    const quote = q as Record<string, any>;
+    if (Number(quote.type) !== 3 && quote.embeddedImage !== true) return;
+    const serverId = quote.serverId === undefined || quote.serverId === null ? '' : String(quote.serverId);
+    if (!serverId) return;
+    try {
+      const items = await wx.listMessages(msg.threadId, 50);
+      const hit = items.find((it: any) => String(it?.serverId ?? '') === serverId);
+      const quotedId = hit?.id ? String(hit.id) : '';
+      if (!quotedId) {
+        log.warn('引用图片找不到原消息', { serverId, threadId: msg.threadId });
+        return;
+      }
+      const dir = path.join(cfg.mediaDir, safeThreadDir(msg.threadId));
+      fs.mkdirSync(dir, { recursive: true });
+      const filePath = path.join(dir, quotedId.replace(/[^A-Za-z0-9._-]/g, '_') + '.jpg');
+      let exists = false;
+      try {
+        exists = fs.statSync(filePath).size > 0;
+      } catch {
+        exists = false;
+      }
+      if (!exists) await wx.downloadMedia(msg.threadId, quotedId, filePath);
+      const st = fs.statSync(filePath);
+      msg.attachments.push({
+        kind: 'image',
+        path: filePath,
+        name: 'quoted-image.jpg',
+        mime: 'image/jpeg',
+        size: st.size,
+      });
+    } catch (e) {
+      log.warn('下载引用图片失败', { err: String(e), serverId, wxMessageId: msg.wxMessageId });
+    }
+  }
+
   /** 入站媒体落盘 + 群聊发送者昵称。 */
   async function hydrate(msg: NormalizedMessage): Promise<void> {
     if (msg.isGroup && !msg.senderName) {
@@ -59,6 +98,7 @@ export function createApp(deps: AppDeps): App {
         /* ignore */
       }
     }
+    await hydrateQuotedImage(msg);
     if (msg.type !== 'image' && msg.type !== 'file') return;
 
     // threadId 来自事件流，必须规整成安全的目录名，避免 ../ 逃出 mediaDir
