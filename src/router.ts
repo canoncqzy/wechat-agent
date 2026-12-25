@@ -58,7 +58,15 @@ export function normalizeMessage(raw: Record<string, any>, cfg: Config): Normali
   }
 
   let text = typeof raw?.body === 'string' ? raw.body : '';
-  const mentionsSelf = raw?.mentions?.self === true || (isGroup && startsWithBotMention(text, cfg.botName));
+  const quoteObj = raw?.quote && typeof raw.quote === 'object' ? (raw.quote as Record<string, any>) : null;
+  // 群聊里「引用机器人的消息」也算是在跟机器人说话，不必再 @ 一次
+  const quotesSelf =
+    isGroup &&
+    quoteObj !== null &&
+    ((cfg.ownWxid !== '' && String(quoteObj.senderId ?? '') === cfg.ownWxid) ||
+      (cfg.botName !== '' && String(quoteObj.senderName ?? '') === cfg.botName));
+  const mentionsSelf =
+    raw?.mentions?.self === true || (isGroup && (startsWithBotMention(text, cfg.botName) || quotesSelf));
   if (isGroup && mentionsSelf) {
     // 正文可能以多个 @ 开头（@别人 @机器人 …），逐个去掉开头的 @ 提及
     for (let i = 0; i < 5 && MENTION_PREFIX.test(text); i++) text = text.replace(MENTION_PREFIX, '').trimStart();

@@ -107,3 +107,39 @@ test('normalize: 引用回复（type 49 / appMessageType 57）按文本处理', 
   assert.deepEqual(route(m, cfg), { action: 'enqueue' });
   assert.equal((m.quote as any)?.senderName, 'canon');
 });
+
+test('route: 群聊里引用机器人的消息视为 @（不必再 @）', () => {
+  const quoted = normalizeMessage(
+    {
+      id: 'g5',
+      threadId: 'room1@chatroom',
+      senderId: 'u1',
+      direction: 'incoming',
+      type: 49,
+      appMessageType: 57,
+      body: '明天我要去跑山',
+      mentions: { self: false },
+      quote: { senderId: 'self1', senderName: 'canon', embeddedText: '明天多云', type: 1 },
+    },
+    cfg,
+  );
+  assert.equal(quoted.mentionsSelf, true);
+  assert.deepEqual(route(quoted, cfg), { action: 'enqueue' });
+
+  const other = normalizeMessage(
+    {
+      id: 'g6',
+      threadId: 'room1@chatroom',
+      senderId: 'u1',
+      direction: 'incoming',
+      type: 49,
+      appMessageType: 57,
+      body: '我也说说',
+      mentions: { self: false },
+      quote: { senderId: 'u2', senderName: '小红', embeddedText: '大家好', type: 1 },
+    },
+    cfg,
+  );
+  assert.equal(other.mentionsSelf, false);
+  assert.equal(route(other, cfg).action, 'ignore');
+});
